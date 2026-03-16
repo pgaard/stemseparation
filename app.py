@@ -82,6 +82,71 @@ def separate(audio_path: str, model: str, stem_mode: str, mp3_output: bool, mp3_
     yield status, *outputs
 
 
+def generate_click_track(audio_path: str, click_volume: float):
+    if not audio_path:
+        raise gr.Error("Please upload an audio file.")
+
+    import librosa
+    import numpy as np
+    import soundfile as sf
+
+    y, sr = librosa.load(audio_path, sr=None, mono=False)
+    # Use mono for beat detection
+    y_mono = librosa.to_mono(y) if y.ndim > 1 else y
+
+    tempo, beats = librosa.beat.beat_track(y=y_mono, sr=sr, units="time")
+    if hasattr(tempo, "__len__"):
+        tempo = float(tempo[0])
+
+    # Generate click sounds at beat positions
+    click_track = np.zeros(len(y_mono), dtype=np.float32)
+
+    click_len = int(0.01 * sr)
+    t = np.arange(click_len) / sr
+    click_sound = 0.8 * np.sin(2 * np.pi * 1000 * t).astype(np.float32)
+    click_sound *= np.linspace(1, 0, click_len).astype(np.float32)
+
+    click_down = 0.9 * np.sin(2 * np.pi * 1500 * t).astype(np.float32)
+    click_down *= np.linspace(1, 0, click_len).astype(np.float32)
+
+    beats_per_bar = 4
+
+    for i, beat_time in enumerate(beats):
+        sample_idx = int(beat_time * sr)
+        if sample_idx + click_len > len(click_track):
+            break
+        if i % beats_per_bar == 0:
+            click_track[sample_idx:sample_idx + click_len] += click_down
+        else:
+            click_track[sample_idx:sample_idx + click_len] += click_sound
+
+    # Save click-only track
+    click_path = Path(tempfile.mktemp(suffix=".wav", prefix="click_"))
+    sf.write(str(click_path), click_track, sr)
+
+    # Mix click with original audio
+    vol = click_volume / 100.0
+    if y.ndim > 1:
+        # Stereo: add click to both channels
+        mixed = y.copy().astype(np.float32)
+        for ch in range(mixed.shape[0]):
+            mixed[ch] += click_track * vol
+        mixed = mixed.T  # soundfile expects (samples, channels)
+    else:
+        mixed = y_mono + click_track * vol
+
+    # Normalize to prevent clipping
+    peak = np.max(np.abs(mixed))
+    if peak > 1.0:
+        mixed /= peak
+
+    mix_path = Path(tempfile.mktemp(suffix=".wav", prefix="click_mix_"))
+    sf.write(str(mix_path), mixed, sr)
+
+    info = f"Tempo: {tempo:.1f} BPM | {len(beats)} beats detected | Assumed 4/4 time"
+    return info, str(click_path), str(mix_path)
+
+
 def build_ui():
     with gr.Blocks(title="Stem Separator", theme=gr.themes.Soft()) as app:
         gr.Markdown("# Stem Separator\nSplit any song into individual stems using AI (Demucs)")
@@ -114,6 +179,24 @@ def build_ui():
             fn=separate,
             inputs=[audio_input, model, stem_mode, mp3_output, mp3_bitrate],
             outputs=[status, *stem_outputs],
+        )
+
+        gr.Markdown("---")
+        gr.Markdown("## Click Track Generator\nDetect tempo and generate a click track synced to your song")
+        with gr.Row():
+            with gr.Column(scale=1):
+                click_input = gr.Audio(label="Upload audio", type="filepath")
+                click_volume = gr.Slider(10, 200, value=80, step=10, label="Click volume %")
+                click_btn = gr.Button("Generate Click Track", variant="primary")
+            with gr.Column(scale=2):
+                click_info = gr.Textbox(label="Tempo Info", interactive=False)
+                click_output = gr.Audio(label="Click Only", type="filepath")
+                click_mix = gr.Audio(label="Click + Original (preview)", type="filepath")
+
+        click_btn.click(
+            fn=generate_click_track,
+            inputs=[click_input, click_volume],
+            outputs=[click_info, click_output, click_mix],
         )
 
     return app
