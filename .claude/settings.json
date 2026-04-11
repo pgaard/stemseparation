@@ -5,7 +5,34 @@
       "Bash(uv run:*)",
       "Bash(ffmpeg -version)",
       "Bash(where ffmpeg:*)",
-      "Bash(uv remove:*)"
+      "Bash(uv remove:*)",
+      "Read(//e/Programming/antigravity/**)",
+      "Bash(.venv/Scripts/python -c \"import gradio; print\\(gradio.__version__\\)\")",
+      "Bash(.venv/Scripts/python -c \"import pandas; print\\(pandas.__version__\\)\")",
+      "Bash(.venv/Scripts/pip install:*)",
+      "Bash(.venv/Scripts/python -m pip install \"pandas>=2.0\")",
+      "Bash(uv pip:*)",
+      "Bash(ls \"e:/Programming/antigravity/voicecloner/.venv/Scripts/python\"*)",
+      "Bash(VIRTUAL_ENV=\"E:/Programming/antigravity/voicecloner/.venv\" uv pip install \"pandas>=2.0\")",
+      "Bash(VIRTUAL_ENV=\"E:/Programming/antigravity/voicecloner/.venv\" uv pip install \"pandas>=1.4,<2.0\")",
+      "Bash(.venv/Scripts/python.exe -c \"import torch; print\\(torch.__version__\\)\")",
+      "Bash(.venv/Scripts/python.exe -c \"from TTS.api import TTS; print\\(''TTS loaded OK''\\)\")",
+      "Bash(.venv/Scripts/python.exe -c \"import torch; print\\(torch.__version__\\); print\\(torch.__file__\\)\")",
+      "Bash(.venv/Scripts/python.exe -c \"from TTS.api import TTS; print\\(''OK''\\)\")",
+      "Bash(.venv/Scripts/python.exe -c \"import transformers; print\\(transformers.__version__\\)\")",
+      "Bash(VIRTUAL_ENV=\"E:/Programming/antigravity/voicecloner/.venv\" uv pip install \"transformers>=4.33,<5\")",
+      "Bash(.venv/Scripts/python.exe -c \"from transformers import BeamSearchScorer; print\\(''OK''\\)\")",
+      "Bash(.venv/Scripts/python.exe -c \"from transformers.generation import BeamSearchScorer; print\\(''OK''\\)\")",
+      "Bash(VIRTUAL_ENV=\"E:/Programming/antigravity/voicecloner/.venv\" uv pip install \"transformers==4.43.4\")",
+      "Bash(VIRTUAL_ENV=\"E:/Programming/antigravity/voicecloner/.venv\" uv pip install torchcodec)",
+      "Bash(VIRTUAL_ENV=\"E:/Programming/antigravity/voicecloner/.venv\" uv pip uninstall torchcodec)",
+      "Bash(VIRTUAL_ENV=\"E:/Programming/antigravity/voicecloner/.venv\" uv pip install soundfile)",
+      "Bash(.venv/Scripts/python.exe -c \"import torchaudio; print\\(torchaudio.__version__\\); print\\(torchaudio.list_audio_backends\\(\\)\\)\")",
+      "Bash(.venv/Scripts/python.exe -c \"import torchaudio; print\\(dir\\(torchaudio\\)\\)\")",
+      "Bash(.venv/Scripts/python.exe -c \"import torch; print\\(torch.__version__\\); import torchaudio; print\\(torchaudio.__version__\\)\")"
+    ],
+    "additionalDirectories": [
+      "e:\\Programming\\antigravity\\voicecloner"
     ]
   }
 }
