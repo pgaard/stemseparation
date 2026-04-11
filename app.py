@@ -21,6 +21,16 @@ STEM_MODES = {
 }
 
 
+def _detect_device():
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return "cuda"
+    except Exception:
+        pass
+    return "cpu"
+
+
 def separate(audio_path: str, model: str, stem_mode: str, mp3_output: bool, mp3_bitrate: int):
     if not audio_path:
         raise gr.Error("Please upload an audio file.")
@@ -33,6 +43,7 @@ def separate(audio_path: str, model: str, stem_mode: str, mp3_output: bool, mp3_
         shutil.which("uv") or "uv", "run", "python", wrapper,
         "--out", str(outdir),
         "-n", model,
+        "-d", _detect_device(),
     ]
 
     two_stems = STEM_MODES[stem_mode]
