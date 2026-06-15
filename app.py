@@ -3,6 +3,7 @@ import os
 import subprocess
 import shutil
 import tempfile
+import time
 from pathlib import Path
 
 
@@ -20,6 +21,13 @@ STEM_MODES = {
     "Bass + Rest (2 stems)": "bass",
 }
 
+# Quality presets: (model override, shifts, overlap)
+QUALITY_PRESETS = {
+    "Fast": (None, 1, 0.25),
+    "Better (4x slower)": ("htdemucs_ft", 1, 0.25),
+    "Best (20x slower)": ("htdemucs_ft", 5, 0.5),
+}
+
 
 def _detect_device():
     try:
@@ -31,19 +39,24 @@ def _detect_device():
     return "cpu"
 
 
-def separate(audio_path: str, model: str, stem_mode: str, mp3_output: bool, mp3_bitrate: int):
+def separate(audio_path: str, model: str, quality: str, stem_mode: str, mp3_output: bool, mp3_bitrate: int):
     if not audio_path:
         raise gr.Error("Please upload an audio file.")
 
     audio = Path(audio_path)
     outdir = Path(tempfile.mkdtemp(prefix="demucs_"))
 
+    model_override, shifts, overlap = QUALITY_PRESETS[quality]
+    active_model = model_override or model
+
     wrapper = str(Path(__file__).parent / "run_demucs.py")
     cmd = [
         shutil.which("uv") or "uv", "run", "python", wrapper,
         "--out", str(outdir),
-        "-n", model,
+        "-n", active_model,
         "-d", _detect_device(),
+        "--shifts", str(shifts),
+        "--overlap", str(overlap),
     ]
 
     two_stems = STEM_MODES[stem_mode]
@@ -57,6 +70,7 @@ def separate(audio_path: str, model: str, stem_mode: str, mp3_output: bool, mp3_
 
     yield "Separating stems... this may take a while.", *([None] * 6)
 
+    start_time = time.time()
     env = {**os.environ, "TORCHAUDIO_BACKEND": "ffmpeg"}
     print(f"Running: {' '.join(cmd)}")
     result = subprocess.run(cmd, capture_output=True, text=True, env=env)
@@ -71,23 +85,31 @@ def separate(audio_path: str, model: str, stem_mode: str, mp3_output: bool, mp3_
         raise gr.Error(f"Demucs failed:\n{err[-2000:]}")
 
     # Collect output stems
-    stem_dir = outdir / model / audio.stem
+    stem_dir = outdir / active_model / audio.stem
     if not stem_dir.exists():
         raise gr.Error(f"Output directory not found: {stem_dir}")
 
     # Map output files by stem name to the correct UI slot
+    # Rename to "{songname}_{stem}.{ext}" so downloads are labeled
     UI_SLOTS = ["vocals", "drums", "bass", "guitar", "piano", "other"]
     stem_files = {}
-    for f in stem_dir.iterdir():
+    song_name = audio.stem
+    for f in list(stem_dir.iterdir()):
         if f.suffix in (".wav", ".mp3"):
-            stem_files[f.stem.lower()] = str(f)
+            new_name = f"{song_name}_{f.stem}{f.suffix}"
+            new_path = f.with_name(new_name)
+            f.rename(new_path)
+            stem_files[new_path.stem.replace(f"{song_name}_", "").lower()] = str(new_path)
 
     # Also handle 2-stem mode outputs like "no_vocals", "no_drums", etc.
     for key, path in list(stem_files.items()):
         if key.startswith("no_"):
             stem_files.setdefault("other", path)
 
-    status = f"Done! Separated into {len(stem_files)} stems: {', '.join(stem_files.keys())}"
+    elapsed = time.time() - start_time
+    mins, secs = divmod(int(elapsed), 60)
+    time_str = f"{mins}m {secs}s" if mins else f"{secs}s"
+    status = f"Done in {time_str}! Separated into {len(stem_files)} stems: {', '.join(stem_files.keys())}"
 
     outputs = [stem_files.get(name) for name in UI_SLOTS]
     yield status, *outputs
@@ -166,13 +188,19 @@ def build_ui():
             with gr.Column(scale=1):
                 audio_input = gr.Audio(label="Upload audio", type="filepath")
                 model = gr.Dropdown(choices=MODELS, value="htdemucs", label="Model")
+                quality = gr.Dropdown(
+                    choices=list(QUALITY_PRESETS.keys()),
+                    value="Fast",
+                    label="Quality",
+                    info="Better/Best override the model with htdemucs_ft",
+                )
                 stem_mode = gr.Dropdown(
                     choices=list(STEM_MODES.keys()),
                     value="All stems",
                     label="Separation mode",
                 )
                 with gr.Row():
-                    mp3_output = gr.Checkbox(label="MP3 output", value=True)
+                    mp3_output = gr.Checkbox(label="MP3 output", value=False)
                     mp3_bitrate = gr.Slider(128, 320, value=320, step=32, label="MP3 bitrate")
                 btn = gr.Button("Separate", variant="primary", size="lg")
 
@@ -188,7 +216,7 @@ def build_ui():
 
         btn.click(
             fn=separate,
-            inputs=[audio_input, model, stem_mode, mp3_output, mp3_bitrate],
+            inputs=[audio_input, model, quality, stem_mode, mp3_output, mp3_bitrate],
             outputs=[status, *stem_outputs],
         )
 
